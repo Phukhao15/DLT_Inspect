@@ -4,6 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import re
 import json
 import csv
+import hashlib
 
 ROOT = Path(__file__).resolve().parent
 html = (ROOT / 'index.html').read_text(encoding='utf-8')
@@ -12,11 +13,21 @@ officer_css = (ROOT / 'officer-dashboard.css').read_text(encoding='utf-8')
 officer_js = (ROOT / 'officer-dashboard.js').read_text(encoding='utf-8')
 catalog_source = (ROOT / 'equipment-data.js').read_text(encoding='utf-8')
 app = (ROOT / 'app.js').read_text(encoding='utf-8')
-html = html.replace('<link rel="stylesheet" href="styles.css">', '<style>\n' + css + '\n</style>')
-html = html.replace('<link rel="stylesheet" href="officer-dashboard.css">', '<style>\n' + officer_css + '\n</style>')
-html = html.replace('<script src="officer-dashboard.js"></script>', '<script>\n' + officer_js.replace('</script', '<\\/script') + '\n</script>')
-html = html.replace('<script src="equipment-data.js"></script>', '<script>\n' + catalog_source.replace('</script', '<\\/script') + '\n</script>')
-html = html.replace('<script src="app.js"></script>', '<script>\n' + app.replace('</script', '<\\/script') + '\n</script>')
+assets = {'styles.css': css, 'officer-dashboard.css': officer_css,
+          'equipment-data.js': catalog_source, 'officer-dashboard.js': officer_js, 'app.js': app}
+for name, content in assets.items():
+    version = hashlib.sha256(content.encode('utf-8')).hexdigest()[:12]
+    pattern = r'((?:href|src)=")' + re.escape(name) + r'(?:\?[^\"]*)?"'
+    html = re.sub(pattern, lambda match: match.group(1) + name + '?v=' + version + '"', html)
+(ROOT / 'index.html').write_text(html, encoding='utf-8')
+for name, content in assets.items():
+    if name.endswith('.css'):
+        pattern = r'<link rel="stylesheet" href="' + re.escape(name) + r'(?:\?[^\"]*)?">'
+        replacement = '<style>\n' + content + '\n</style>'
+    else:
+        pattern = r'<script src="' + re.escape(name) + r'(?:\?[^\"]*)?"></script>'
+        replacement = '<script>\n' + content.replace('</script', '<\\/script') + '\n</script>'
+    html = re.sub(pattern, lambda match: replacement, html)
 (ROOT / 'DLT_Inspection_Portal.html').write_text(html, encoding='utf-8')
 officer_html = html.replace('<body>', '<body data-entry="officer-preview">').replace('<title>DLT e-Inspection | ระบบทะเบียนสถานตรวจสภาพรถ</title>', '<title>แดชบอร์ดเจ้าหน้าที่ | DLT e-Inspection</title>')
 (ROOT / 'DLT_Officer_Dashboard.html').write_text(officer_html, encoding='utf-8')
