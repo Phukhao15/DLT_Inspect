@@ -8,13 +8,14 @@ const root = path.join(__dirname, '..');
 const checks = [];
 const generated = {};
 const elements = new Map();
+const listeners = new Map();
 function element(id) {
   if (!elements.has(id)) elements.set(id, {
     innerHTML: '', textContent: '', open: false, hidden: false,
     classList: {remove() {}, toggle() {return false;}},
     addEventListener() {}, setAttribute() {}, focus() {}, append() {}, remove() {},
     showModal() {this.open = true;}, close() {this.open = false;},
-    querySelector() {return null;}, scrollIntoView() {}
+    querySelector() {return null;}, querySelectorAll() {return [];}, scrollIntoView() {}
   });
   return elements.get(id);
 }
@@ -26,7 +27,7 @@ const context = vm.createContext({
   localStorage:storage(),sessionStorage:storage(),location,
   history:{replaceState(a,b,hash){location.hash=hash;},pushState(a,b,hash){location.hash=hash;}},
   window:{addEventListener() {},scrollTo() {},print() {}},
-  document:{getElementById:element,addEventListener() {},querySelector(){return null;},createElement(){return element('created');},body:{append(){}}},
+  document:{getElementById:element,addEventListener(type,handler) {if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(handler);},querySelector(){return null;},createElement(){return element('created');},body:{append(){}}},
   FormData:class {constructor(form){this.values=form.values;}[Symbol.iterator](){return Object.entries(this.values)[Symbol.iterator]();}},
   HTMLFormElement:class {},
 });
@@ -35,8 +36,10 @@ vm.runInContext(fs.readFileSync(path.join(root,'officer-dashboard.js'),'utf8'),c
 vm.runInContext(fs.readFileSync(path.join(root,'app.js'),'utf8').replace(/boot\(\);\s*$/,''),context);
 const run = code => vm.runInContext(code, context);
 function check(name, fn) {return Promise.resolve().then(fn).then(()=>checks.push({name,result:'PASS'}));}
-function form(values,id='') {return {values,dataset:{id},querySelectorAll(){return [];}};}
+function form(values,id='') {return {values,dataset:{id},querySelector(){return null;},querySelectorAll(){return [];}};}
 context.testForm = form;
+async function dispatch(type,event) {for(const handler of listeners.get(type)||[])await handler(event);}
+async function submitForm(id,values) {const f=form(values);f.id=id;Object.setPrototypeOf(f,context.HTMLFormElement.prototype);await dispatch('submit',{target:f,preventDefault(){}});}
 async function main() {
   await run('seed()');
   await check('catalog: 12 types, 130 entries, 6 provisional mappings',()=>{
@@ -211,6 +214,48 @@ async function main() {
     assert.match(element('nav').innerHTML,/เปลี่ยนฝั่งผู้ใช้งาน/);
     run('location.hash="";render()');assert.match(element('main').innerHTML,/เลือกฝั่งเข้าใช้งาน/);
     generated['role-selection']=run('loginView()');
+  });
+  await check('registration keeps asterisks but none of its four steps require fields',()=>{
+    run('session=null;draft={equipment:[],documents:[]};');
+    for(let step=1;step<=4;step++){
+      run('wizardStep='+step);const html=run('registerView()');
+      assert.equal(run('wizardStep'),step);assert(!/\srequired(?=[\s>])/.test(html));
+      if(step<4)assert.match(html,/<span class="required">\*<\/span>/);
+      generated['optional-register-'+step]=html;
+    }
+  });
+  await check('optional equipment can be omitted or only partly described',()=>{
+    assert.equal(run('checkEquipment(testForm({}),[],{allowIncomplete:true})'),null);
+    assert.equal(run('checkEquipment(testForm({type:TYPES[0]}),[],{allowIncomplete:true}).serial'),'');
+    assert.equal(run('checkEquipment(testForm({type:TYPES[0],kind:"MF"}),[],{allowIncomplete:true}).model'),'');
+    assert.throws(()=>run('checkEquipment(testForm({type:TYPES[0],kind:"KOENG"}),[],{allowIncomplete:true})'));
+  });
+  await check('empty registration passes the actual step handlers and submits without equipment',async()=>{
+    run('draft={equipment:[],documents:[]};wizardStep=1;session=null;');
+    await submitForm('station-form',{name:'',license:'',stationType:'',entityType:'',entityName:'',taxId:'',branch:'',address:'',province:'',district:'',subdistrict:'',postcode:'',phone:''});
+    assert.equal(run('wizardStep'),2);
+    await submitForm('account-form',{contactName:'',contactPhone:'',email:'',password:'',confirmPassword:''});
+    assert.equal(run('wizardStep'),3);
+    element('equipment-form').values={};
+    const target={dataset:{action:'wizard-review'},isConnected:false};await dispatch('click',{target:{closest(){return target;}}});
+    assert.equal(run('wizardStep'),4);
+    await submitForm('register-submit',{});
+    assert.equal(run('currentStation().status'),'pending');assert.equal(run('currentStation().equipment.length'),0);
+    assert.equal(run('currentAccount().email'),'');assert.equal(run('currentAccount().hash.length'),64);
+    assert.match(run('currentStation().name'),/ยังไม่ระบุชื่อ/);assert.equal(element('modal').open,true);
+  });
+  await check('multiple empty registrations do not collide on missing email or licence',async()=>{
+    const first=run('currentStation().id');run('draft={equipment:[],documents:[]}');await run('submitRegistration()');
+    assert.notEqual(run('currentStation().id'),first);assert.equal(run('currentStation().license'),'');
+    assert.equal(run('db.accounts.filter(a=>a.email==="").length'),2);
+  });
+  await check('partial equipment is accepted in registration while other forms keep validation',async()=>{
+    run('draft={name:"สถานีข้อมูลบางส่วน",equipment:[checkEquipment(testForm({type:TYPES[0]}),[],{allowIncomplete:true})],documents:[]}');await run('submitRegistration()');
+    assert.equal(run('currentStation().equipment.length'),1);assert.equal(run('currentStation().equipment[0].serial'),'');
+    assert.match(run('equipmentForm("station-equipment-form")'),/\srequired/);
+    assert.throws(()=>run('checkEquipment(testForm({type:TYPES[0]}),[])'));
+    run('setSession(db.accounts.find(a=>a.id==="account-officer"));showRequest(db.applications.at(-1).id)');
+    assert.match(element('modal-body').innerHTML,/required data-approval-field/);
   });
   const report={checks:checks.length,results:checks,limitations:['ทดสอบตรรกะใน Node.js VM และตรวจ HTML ที่สร้าง ไม่ใช่การทดสอบภาพหรือการคลิกในเบราว์เซอร์','IndexedDB และหน้าต่างพิมพ์ต้องทดสอบในเบราว์เซอร์จริง']};
   if(process.env.DLT_TEST_OUTPUT){fs.writeFileSync(path.join(process.env.DLT_TEST_OUTPUT,'results.json'),JSON.stringify(report,null,2));fs.writeFileSync(path.join(process.env.DLT_TEST_OUTPUT,'views.json'),JSON.stringify(generated));}
