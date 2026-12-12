@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#472378">
+  <meta name="description" content="ต้นแบบระบบลงทะเบียนสถานตรวจสภาพรถเอกชน จัดการเครื่องตรวจ และยื่นคำขอต่ออายุ สำหรับผู้ประกอบการและเจ้าหน้าที่ขนส่ง">
+  <title>DLT e-Inspection | ระบบทะเบียนสถานตรวจสภาพรถ</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="officer-dashboard.css">
+</head>
+<body>
+  <a class="skip" href="#main">ข้ามไปยังเนื้อหา</a>
+  <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
+    <a href="#home" class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 3 34 9v12c0 8-14 16-14 16S6 29 6 21V9L20 3Z" stroke="currentColor" stroke-width="1.7"/><path d="m12 23 2-9h12l2 9m-16-3h16M15 24v3m10-3v3M16 16h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span><strong>DLT <em>e-Inspection</em></strong><small>ระบบทะเบียนสถานตรวจสภาพรถ</small></span></a>
+    <div class="side-caption">บริการอิเล็กทรอนิกส์</div>
+    <nav id="nav"></nav>
+    <div class="side-bottom"><div class="help-orb">?</div><strong>เริ่มต้นใช้งานอย่างมั่นใจ</strong><p>ดูขั้นตอนการลงทะเบียน<br>และการยื่นคำขอต่ออายุ</p><button class="side-help" data-action="help">คู่มือการใช้งาน <span>↗</span></button></div>
+    <div class="sidebar-foot"><span class="online-dot"></span> ระบบต้นแบบ · เวอร์ชัน 1.2</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="top-left"><button class="icon-btn menu-toggle" id="menu-toggle" aria-label="เปิดเมนู" aria-expanded="false">☰</button><span class="top-agency">กรมการขนส่งทางบก <span class="separator">/</span> <span class="subtle">บริการออนไลน์สำหรับ ตรอ.</span></span></div><div class="top-right"><div id="account-menu"></div></div></header>
+    <main id="main" tabindex="-1"></main>
+    <footer class="footer"><span>DLT e-Inspection <span class="separator">·</span> ระบบทะเบียนและเครื่องตรวจสภาพรถเอกชน</span><span>ต้นแบบสำหรับนำเสนอ · ไม่เชื่อมต่อระบบราชการ</span></footer>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="true"></div>
+  <dialog id="modal"><div class="dialog-head"><h2 id="modal-title"></h2><button class="icon-btn" id="close-modal" aria-label="ปิดหน้าต่าง">×</button></div><div id="modal-body"></div></dialog>
+  <script src="equipment-data.js"></script>
+  <script src="officer-dashboard.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
